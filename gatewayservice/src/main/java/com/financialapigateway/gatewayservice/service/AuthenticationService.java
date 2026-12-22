@@ -84,7 +84,8 @@ public class AuthenticationService {
         return findUserByEmail(input.getEmail())
                 .doOnSubscribe(subscription -> log.debug("Logging in user"))
                 .flatMap(userEntity -> authenticate(input)
-                        .doOnNext(authentication -> log.info("User logged in userId={}", userEntity.getUserId())))
+                        .doOnNext(authentication -> log.info("User logged in userId={}", userEntity.getUserId()))
+                        .map(authentication -> buildLoginResponse(authentication, userEntity)))
                 .doOnError(ex -> {
                     // Unknown user or bad credentials are expected; anything else is a fault
                     if (ex instanceof UserNotFoundException || ex instanceof AuthenticationException) {
@@ -92,8 +93,7 @@ public class AuthenticationService {
                     } else {
                         log.error("Login failed: {}", ex.getClass().getSimpleName());
                     }
-                })
-                .map(authentication -> buildLoginResponse(authentication, input.getEmail()));
+                });
     }
 
     // login helpers
@@ -113,8 +113,8 @@ public class AuthenticationService {
         );
     }
 
-    private LoginUserResponse buildLoginResponse(Authentication authentication, String email) {
-        String token = this.jwtService.generateToken(authentication);
-        return new LoginUserResponse(token, this.jwtService.getExpiration(), email);
+    private LoginUserResponse buildLoginResponse(Authentication authentication, UserEntity userEntity) {
+        String token = this.jwtService.generateToken(authentication, userEntity.getUserId());
+        return new LoginUserResponse(token, this.jwtService.getExpiration(), userEntity.getEmail());
     }
 }

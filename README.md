@@ -3,7 +3,7 @@
 A microservices-based financial transaction platform demonstrating distributed systems patterns: API gateway routing, event-driven processing with Kafka, JWT authentication, distributed rate limiting, and rule-based fraud detection.
 
 Built as a portfolio project to demonstrate backend architecture and distributed systems design. 
-Took inspiration after completing J.P. Morgan simulation and decided to expand on it. This project mimics person-to-person transfers (e.g Cash App) compared to full traditional banking
+Took inspiration after completing J.P. Morgan simulation and decided to expand on it. This project mimics a person-to-person payment app (e.g Cash App), with deposits and withdrawals, compared to full traditional banking
 
 ## Table of Contents
 - [Overview](#overview)
@@ -104,7 +104,19 @@ curl -X POST http://localhost:8080/api/v1/auth/login \
 
 Use the returned JWT as a `Bearer` token for all subsequent requests.
 
-**Note:** For testing/demo purposes MUST fund account via direct SQL. (see [Current Limitations](#current-limitations)).
+```bash
+# Create an account, using the userId from the register response
+curl -X POST http://localhost:8080/api/v1/accounts \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"userId":"<userId>","accountType":"CHECKING"}'
+
+# Deposit money, using the accountNumber from the previous response
+curl -X POST http://localhost:8080/api/v1/transactions/deposit \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"accountNumber":"<accountNumber>","amount":100.00}'
+```
+
+Withdrawals work the same way at `/api/v1/transactions/withdraw`. Both return `PENDING` first; the balance changes once the transaction is `COMPLETE`.
 
 ## Testing
 
@@ -153,8 +165,8 @@ Load tested `POST /api/v1/transactions` through the gateway with k6, at fixed re
 
 ## Current Limitations
 
-- **Ownership not enforced:** services trust the IDs the client sends; the gateway doesn't yet pass the JWT's user to check ownership.
-- **No deposits or withdrawals:** by design (person-to-person transfers); test accounts are funded with SQL.
+- **Ownership only partly enforced:** users can only move money from and look up their own accounts, but anyone logged in can view fraud alerts or open an account under another user's ID. The checks also rely on requests going through the gateway, so calling a service directly bypasses them.
+- **Repeated requests:** sending the same request twice creates two transactions. Only repeated events are recognized as duplicates.
 - **Rule-based fraud detection:** three simple rules, not ML.
 - **One Kafka broker, one partition per topic:** fine locally, but it limits throughput (the Fraud Service can't scale out) and has no failover.
 - **No dead-letter consumer:** failed events are retried, then parked in a DLT for manual replay.

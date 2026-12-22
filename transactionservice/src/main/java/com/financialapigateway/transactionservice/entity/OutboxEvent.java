@@ -1,10 +1,12 @@
 package com.financialapigateway.transactionservice.entity;
 
 import com.financialapigateway.transactionservice.enumeration.Status;
+import com.financialapigateway.transactionservice.enumeration.TransactionType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -39,4 +41,9 @@ public class OutboxEvent {
     private Status status;
     @Column(nullable = false)
     private LocalDateTime createdAt;
+    // The default fills in rows saved before this column existed, which are all transfers
+    @Column(nullable = false)
+    @ColumnDefault("'TRANSFER'")
+    @Enumerated(EnumType.STRING)
+    private TransactionType type;
 }

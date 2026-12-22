@@ -9,6 +9,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 @FeignClient(name = "account-service", url = "${services.account-service.url}")
 public interface AccountClient {
 
-    @GetMapping("/api/v1/accounts")
+    @GetMapping("/internal/v1/accounts")
     AccountResponse getAccountByAccountNumber(@RequestParam String accountNumber);
 }

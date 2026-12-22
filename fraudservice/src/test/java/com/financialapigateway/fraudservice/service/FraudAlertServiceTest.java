@@ -3,6 +3,7 @@ package com.financialapigateway.fraudservice.service;
 import com.financialapigateway.fraudservice.entity.FraudAlert;
 import com.financialapigateway.fraudservice.enumeration.Reason;
 import com.financialapigateway.fraudservice.enumeration.Severity;
+import com.financialapigateway.fraudservice.enumeration.TransactionType;
 import com.financialapigateway.fraudservice.event.TransactionEvent;
 import com.financialapigateway.fraudservice.feignclient.AccountClient;
 import com.financialapigateway.fraudservice.feignclient.TransactionClient;
@@ -11,6 +12,8 @@ import com.financialapigateway.fraudservice.response.AccountResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -183,6 +186,19 @@ public class FraudAlertServiceTest {
 
         verify(this.fraudAlertRepository, never()).save(any());
         verifyNoInteractions(this.accountClient, this.transactionClient);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TransactionType.class, names = {"DEPOSIT", "WITHDRAWAL"})
+    void shouldSkipDepositsAndWithdrawals(TransactionType type) {
+        TransactionEvent event = new TransactionEvent();
+        event.setTransactionId(UUID.randomUUID());
+        event.setType(type);
+        event.setAmount(new BigDecimal("15000"));
+
+        this.fraudAlertService.processTransaction(event);
+
+        verifyNoInteractions(this.fraudAlertRepository, this.accountClient, this.transactionClient);
     }
 
     private static FraudAlert alertWith(Reason reason, Severity severity) {

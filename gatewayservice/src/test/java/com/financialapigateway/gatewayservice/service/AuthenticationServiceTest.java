@@ -20,6 +20,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.mockito.Mockito.*;
 
@@ -82,6 +83,7 @@ public class AuthenticationServiceTest {
         input.setPassword("123456");
 
         UserEntity userEntity = new UserEntity();
+        userEntity.setUserId(UUID.randomUUID());
         userEntity.setEmail(input.getEmail());
 
         Authentication mockAuth = mock(Authentication.class);
@@ -89,7 +91,7 @@ public class AuthenticationServiceTest {
         when(this.userRepository.findByEmail(input.getEmail())).thenReturn(Optional.of(userEntity));
         when(this.authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
                 .thenReturn(Mono.just(mockAuth));
-        when(this.jwtService.generateToken(mockAuth)).thenReturn("token");
+        when(this.jwtService.generateToken(mockAuth, userEntity.getUserId())).thenReturn("token");
         when(this.jwtService.getExpiration()).thenReturn(3600000L);
 
         StepVerifier.create(authenticationService.login(input))

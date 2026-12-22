@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -22,6 +23,7 @@ public class JwtService {
     private Long expiration;
 
     public static final String ROLE_CLAIM = "role";
+    public static final String USER_ID_CLAIM = "userId";
     private static final String ROLE_PREFIX = "ROLE_";
 
     // Decoded from secretKey on first use, then reused for every sign/verify
@@ -30,8 +32,9 @@ public class JwtService {
     /**
      * Signs a token for the logged-in user. The role (e.g. USER) goes in a claim so the gateway
      * can authorize later requests from the signed token alone, without a database lookup.
+     * The userId goes in a claim too, so services can check who owns an account.
      */
-    public String generateToken(Authentication authentication) {
+    public String generateToken(Authentication authentication, UUID userId) {
         String email = authentication.getName();
         Date currentDate = new Date();
         Date expireDate = new Date(currentDate.getTime() + this.expiration);
@@ -46,6 +49,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(email)
                 .claim(ROLE_CLAIM, role) // null leaves the claim out
+                .claim(USER_ID_CLAIM, userId == null ? null : userId.toString())
                 .issuedAt(currentDate)
                 .expiration(expireDate)
                 .signWith(getSigningKey())

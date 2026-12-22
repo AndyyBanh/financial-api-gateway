@@ -2,6 +2,7 @@ package com.financialapigateway.transactionservice.kafka;
 
 import com.financialapigateway.transactionservice.entity.OutboxEvent;
 import com.financialapigateway.transactionservice.enumeration.Status;
+import com.financialapigateway.transactionservice.enumeration.TransactionType;
 import com.financialapigateway.transactionservice.event.TransactionEvent;
 import com.financialapigateway.transactionservice.repository.OutboxEventRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,12 +89,12 @@ public class OutboxRelayTest {
     }
 
     private static OutboxEvent outboxEvent() {
-        return new OutboxEvent(UUID.randomUUID(), UUID.randomUUID(), "123", "321", new BigDecimal("50.00"), Status.PENDING, LocalDateTime.now());
+        return new OutboxEvent(UUID.randomUUID(), UUID.randomUUID(), "123", "321", new BigDecimal("50.00"), Status.PENDING, LocalDateTime.now(), TransactionType.DEPOSIT);
     }
 
     private static TransactionEvent eventFor(OutboxEvent outboxEvent) {
         return new TransactionEvent(outboxEvent.getTransactionId(), outboxEvent.getSenderId(), outboxEvent.getRecipientId(),
-                outboxEvent.getAmount(), outboxEvent.getStatus(), outboxEvent.getCreatedAt());
+                outboxEvent.getAmount(), outboxEvent.getStatus(), outboxEvent.getCreatedAt(), outboxEvent.getType());
     }
 
     private static CompletableFuture<SendResult<String, TransactionEvent>> sent() {

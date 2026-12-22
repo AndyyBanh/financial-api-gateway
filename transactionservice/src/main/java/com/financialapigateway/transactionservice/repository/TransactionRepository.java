@@ -2,6 +2,7 @@ package com.financialapigateway.transactionservice.repository;
 
 import com.financialapigateway.transactionservice.entity.Transaction;
 import com.financialapigateway.transactionservice.enumeration.Status;
+import com.financialapigateway.transactionservice.enumeration.TransactionType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,5 +20,5 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     List<Transaction> findByAccountNumberAndStatus(@Param("accountNumber") String accountNumber,
                                                    @Param("status") Status status);
 
-    long countBySenderIdAndCreatedAtAfter(String senderId, LocalDateTime since);
+    long countBySenderIdAndTypeAndCreatedAtAfter(String senderId, TransactionType type, LocalDateTime since);
 }

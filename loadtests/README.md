@@ -32,7 +32,7 @@ curl -X POST localhost:8080/api/v1/accounts -H "Authorization: Bearer <token>" -
 curl -X POST localhost:8080/api/v1/accounts -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
   -d '{"userId":"<userId>","accountType":"SAVINGS"}'
 
-# Fund the sender (there is no deposit API by design)
+# Fund the sender (SQL, because this is more than one deposit allows)
 docker compose exec account-db psql -U postgres -d accountdb \
   -c "UPDATE accounts SET balance = 1000000 WHERE account_number = '<sender accountNumber>';"
 ```

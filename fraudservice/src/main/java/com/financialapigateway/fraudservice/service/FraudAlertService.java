@@ -3,6 +3,7 @@ package com.financialapigateway.fraudservice.service;
 import com.financialapigateway.fraudservice.entity.FraudAlert;
 import com.financialapigateway.fraudservice.enumeration.Reason;
 import com.financialapigateway.fraudservice.enumeration.Severity;
+import com.financialapigateway.fraudservice.enumeration.TransactionType;
 import com.financialapigateway.fraudservice.event.TransactionEvent;
 import com.financialapigateway.fraudservice.exceptions.FraudAlertNotFoundException;
 import com.financialapigateway.fraudservice.feignclient.AccountClient;
@@ -56,7 +57,7 @@ public class FraudAlertService {
     }
 
     /**
-        Fraud detection logic
+        Fraud detection logic (transfers only; deposits and withdrawals are skipped)
 
         Rules:
         1. Large Amounts (transactions over 10k get flagged)
@@ -68,6 +69,10 @@ public class FraudAlertService {
      */
     public void processTransaction(TransactionEvent event) {
         log.debug("Checking transaction for fraud transactionId={}", event.getTransactionId());
+        if (event.getType() != TransactionType.TRANSFER) {
+            log.debug("Not a transfer, skipping transactionId={}", event.getTransactionId());
+            return;
+        }
         if (this.fraudAlertRepository.existsByTransactionId(event.getTransactionId())) {
             log.debug("Alert already exists, skipping transactionId={}", event.getTransactionId());
             return;

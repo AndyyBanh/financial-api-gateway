@@ -1,6 +1,7 @@
 package com.financialapigateway.transactionservice.event;
 
 import com.financialapigateway.transactionservice.enumeration.Status;
+import com.financialapigateway.transactionservice.enumeration.TransactionType;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -19,4 +20,5 @@ public class TransactionEvent {
     private BigDecimal amount;
     private Status status;
     private LocalDateTime createdAt;
+    private TransactionType type;
 }
