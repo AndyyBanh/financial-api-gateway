@@ -5,6 +5,8 @@ A microservices-based financial transaction platform demonstrating distributed s
 Built as a portfolio project to demonstrate backend architecture and distributed systems design. 
 Took inspiration after completing J.P. Morgan simulation and decided to expand on it. This project mimics a person-to-person payment app (e.g Cash App), with deposits and withdrawals, compared to full traditional banking
 
+**[See how it works in your browser](https://andyybanh.github.io/financial-api-gateway/):** step through a payment, and see what happens when something breaks. Nothing to install.
+
 ## Table of Contents
 - [Overview](#overview)
 - [Architecture](#architecture)
