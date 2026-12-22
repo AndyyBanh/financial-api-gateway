@@ -24,11 +24,82 @@ This project simulates a financial transaction system split across four independ
 
 ## Architecture
 
-![Gateway and Service Architecture](./docs/architecture-diagram.png)
+[![Architecture diagram: the gateway, three services, Kafka topics and databases](./docs/architecture-preview.png)](https://andyybanh.github.io/financial-api-gateway/)
 
-![Data Model](./docs/data-model-diagram.png)
+*Click the diagram to open the interactive version and step through a payment.*
 
-![Kafka Diagram](./docs/kafka-diagram.png)
+### Endpoints
+
+Clients only call the gateway. Everything except register and login needs a token.
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Create a user |
+| POST | `/api/v1/auth/login` | Log in and get a token |
+| POST | `/api/v1/accounts` | Open an account |
+| GET | `/api/v1/accounts/{accountId}` | Get one account |
+| GET | `/api/v1/accounts?accountNumber=` | Find an account by its number |
+| GET | `/api/v1/accounts?userId=` | List a user's accounts |
+| POST | `/api/v1/transactions` | Send money to another account |
+| POST | `/api/v1/transactions/deposit` | Add money |
+| POST | `/api/v1/transactions/withdraw` | Take money out |
+| GET | `/api/v1/transactions/{transactionId}` | Get one transaction and its status |
+| GET | `/api/v1/transactions?accountNumber=&status=` | List an account's transactions (`status` is optional) |
+| GET | `/api/v1/fraud/{alertId}` | Get one fraud alert |
+| GET | `/api/v1/fraud?transactionId=` | Find the alert for a transaction |
+
+The services also have internal endpoints for calling each other, which the gateway doesn't expose.
+
+### Data model
+
+Each service has its own database, so the lines between services are shared IDs, not foreign keys.
+
+```mermaid
+erDiagram
+    users ||--o{ accounts : owns
+    accounts ||--o{ transactions : "sends or receives"
+    transactions ||--o| fraud_alerts : "may trigger"
+    transactions ||--o| transaction_outbox : "waits to be sent"
+    transactions ||--o| processed_transactions : "result saved"
+    processed_transactions ||--o| account_outbox : "waits to be sent"
+
+    users {
+        uuid user_id PK
+        string email
+        string password
+        enum role
+        datetime created_at
+    }
+    accounts {
+        uuid id PK
+        uuid user_id
+        string account_number
+        decimal balance
+        enum account_type
+        datetime created_at
+    }
+    transactions {
+        uuid transaction_id PK
+        string sender_id
+        string recipient_id
+        decimal amount
+        enum type
+        enum status
+        datetime created_at
+    }
+    fraud_alerts {
+        uuid alert_id PK
+        uuid transaction_id
+        enum reason
+        enum severity
+        datetime created_at
+    }
+    transaction_outbox["outbox_events (Transaction Service)"]
+    processed_transactions["processed_transactions (Account Service)"]
+    account_outbox["outbox_events (Account Service)"]
+```
+
+### Request and event flow
 
 **Request flow (synchronous):**
 ```
