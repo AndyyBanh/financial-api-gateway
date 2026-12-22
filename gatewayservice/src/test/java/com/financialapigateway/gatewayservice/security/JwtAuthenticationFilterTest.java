@@ -30,7 +30,6 @@ public class JwtAuthenticationFilterTest {
     private JwtService jwtService;
     private JwtAuthenticationFilter filter;
 
-    // Captures the authentication the filter put in the security context for the next filter
     private final AtomicReference<Authentication> seenAuthentication = new AtomicReference<>();
     private final AtomicReference<ServerWebExchange> seenExchange = new AtomicReference<>();
     private final UUID userId = UUID.randomUUID();

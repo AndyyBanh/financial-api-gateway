@@ -26,7 +26,6 @@ public class JwtService {
     public static final String USER_ID_CLAIM = "userId";
     private static final String ROLE_PREFIX = "ROLE_";
 
-    // Decoded from secretKey on first use, then reused for every sign/verify
     private volatile SecretKey signingKey;
 
     /**

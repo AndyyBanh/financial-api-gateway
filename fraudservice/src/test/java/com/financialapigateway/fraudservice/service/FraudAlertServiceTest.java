@@ -58,7 +58,6 @@ public class FraudAlertServiceTest {
         event.setRecipientId("321");
         event.setAmount(new BigDecimal("15000"));
 
-        // event shouldn't be already flagged
         when(this.fraudAlertRepository.existsByTransactionId(event.getTransactionId())).thenReturn(false);
 
         this.fraudAlertService.processTransaction(event);
@@ -148,7 +147,6 @@ public class FraudAlertServiceTest {
         this.fraudAlertService.processTransaction(event);
 
         verify(this.fraudAlertRepository).save(alertWith(Reason.UNUSUAL_FREQUENCY, Severity.LOW));
-        // Asks for the count over the last 10 minutes (frequencyWindow)
         verify(this.transactionClient).countSentTransactionsSince(eq(event.getSenderId()), argThat(since -> {
             LocalDateTime windowStart = LocalDateTime.parse(since);
             return !windowStart.isBefore(before.minusMinutes(10)) && !windowStart.isAfter(LocalDateTime.now().minusMinutes(10));

@@ -110,7 +110,6 @@ public class TransactionService {
         validateAmount(input.getAmount());
         AccountResponse sender;
         AccountResponse receiver;
-        // Recipient lookup runs on another thread while this thread looks up the sender
         CompletableFuture<AccountResponse> receiverLookup = CompletableFuture.supplyAsync(
                 () -> this.accountClient.getAccountByAccountNumber(input.getRecipientId()), this.accountLookupExecutor);
         try {
@@ -201,7 +200,6 @@ public class TransactionService {
     }
 
     private boolean isOwner(UUID userId, String accountNumber) {
-        // EXTERNAL isn't a real account, so nobody owns it
         if (EXTERNAL.equals(accountNumber)) {
             return false;
         }
@@ -212,7 +210,6 @@ public class TransactionService {
         }
     }
 
-    // Saves the transaction and its outbox row in one DB transaction
     private TransactionResponse savePendingTransaction(TransactionType type, String senderId, String recipientId, BigDecimal amount) {
         Transaction transaction = new Transaction();
         transaction.setType(type);

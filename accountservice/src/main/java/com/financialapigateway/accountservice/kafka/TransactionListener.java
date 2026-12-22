@@ -21,7 +21,6 @@ public class TransactionListener {
     @KafkaListener(groupId = "account-group", topics = "${general.kafka-topic.transactions}")
     public void listen(TransactionEvent event) {
         log.debug("Received transaction event transactionId={}", event.getTransactionId());
-        // The result is written to the outbox by processTransaction and sent by OutboxRelay
         this.accountService.processTransaction(event);
     }
 }

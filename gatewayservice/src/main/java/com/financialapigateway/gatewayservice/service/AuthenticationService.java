@@ -57,7 +57,6 @@ public class AuthenticationService {
     }
 
 
-    // register helpers
     private Mono<Void> checkIfUserExist(String email) {
         return Mono.fromCallable(() -> {
             if (this.userRepository.existsByEmail(email)) {
@@ -96,7 +95,6 @@ public class AuthenticationService {
                 });
     }
 
-    // login helpers
     private Mono<UserEntity> findUserByEmail(String email) {
         return Mono.fromCallable(() -> {
             return this.userRepository.findByEmail(email)

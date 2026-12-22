@@ -34,9 +34,7 @@ public class RateLimitFilter implements WebFilter, Ordered {
     /*
      * One bucket object per IP, reused across requests. The bucket state itself lives in Redis;
      * reusing the object lets Bucket4j's batching merge concurrent requests from the same IP into a
-     * single Redis update. Building a new bucket per request made every concurrent request race on
-     * the same Redis key with compare-and-swap and retry, which under load meant dozens of Redis
-     * round trips per request. Limits stay exact. Bounded so a flood of distinct IPs can't grow it forever.
+     * single Redis update. Limits stay exact. Bounded so a flood of distinct IPs can't grow it forever.
      */
     private final Cache<String, Bucket> buckets = Caffeine.newBuilder()
             .maximumSize(100_000)

@@ -77,7 +77,6 @@ public class TransactionServiceTest {
 
         when(this.accountClient.getAccountByAccountNumber(input.getSenderId()))
                 .thenThrow(FeignException.NotFound.class);
-        // Both lookups now start together, so the recipient is looked up too
         when(this.accountClient.getAccountByAccountNumber(input.getRecipientId())).thenReturn(new AccountResponse());
 
         assertThrows(AccountNotFoundException.class, () -> this.transactionService.createTransaction(this.userId, input));

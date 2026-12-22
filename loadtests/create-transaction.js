@@ -2,7 +2,7 @@ import http from 'k6/http';
 import { check, fail } from 'k6';
 
 // Load test for POST /api/v1/transactions through the gateway (JWT auth + rate limiter + routing).
-// Usage and setup: see loadtests/README.md. Every value comes from -e flags, nothing is hard-coded.
+// Usage and setup: see loadtests/README.md.
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 const EMAIL = __ENV.EMAIL;

@@ -156,7 +156,6 @@ public class AccountService {
         return Status.COMPLETE;
     }
 
-    // The money comes from outside, so only the recipient is a real account
     private Status applyDeposit(TransactionEvent event) {
         log.debug("Applying deposit transactionId={}", event.getTransactionId());
         if (!hasValidAmount(event)) {
@@ -174,7 +173,6 @@ public class AccountService {
         return Status.COMPLETE;
     }
 
-    // The money goes outside, so only the sender is a real account
     private Status applyWithdrawal(TransactionEvent event) {
         log.debug("Applying withdrawal transactionId={}", event.getTransactionId());
         if (!hasValidAmount(event)) {

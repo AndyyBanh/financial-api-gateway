@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 
 // Called by the Fraud Service, which has no logged-in user, so there is no ownership check.
-// The gateway doesn't route /internal, so clients can't reach this through it.
 @Slf4j
 @RestController
 @RequestMapping("/internal/v1/transactions")

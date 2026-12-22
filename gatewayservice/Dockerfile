@@ -1,10 +1,8 @@
-# Stage 1 - build
 FROM eclipse-temurin:21-jdk-alpine AS builder
 WORKDIR /app
 COPY . .
 RUN ./mvnw package -DskipTests
 
-# Stage  2 - run
 FROM eclipse-temurin:21-jre-alpine
 
 # Create custom user so app runs as user and not root (limit permissions within Docker VM)

@@ -46,7 +46,6 @@ public class JwtAuthenticationFilter implements WebFilter {
 
         try {
             String jwt = authHeader.substring(7);
-            // One signature + expiry check per request
             Claims claims = this.jwtService.parseClaims(jwt);
             String email = claims.getSubject();
             String role = claims.get(JwtService.ROLE_CLAIM, String.class);
@@ -57,7 +56,6 @@ public class JwtAuthenticationFilter implements WebFilter {
                 return exchange.getResponse().setComplete();
             }
 
-            // The role is inside the signed token, so no database lookup is needed
             UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                     email,
                     null,

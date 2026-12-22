@@ -61,9 +61,7 @@ public class FraudAlertService {
 
         Rules:
         1. Large Amounts (transactions over 10k get flagged)
-
-        Need Feign/rest template add later
-        2. High percentage of balance (if amount exceeds 80% of sender balance)
+        2. High percentage of balance (if amount is 80% or more of sender balance)
         3. Unusual freq (if the sender sent 10 or more transactions within 10 minutes)
 
      */

@@ -8,7 +8,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 // Called by the other services, which have no logged-in user, so there is no ownership check.
-// The gateway doesn't route /internal, so clients can't reach this through it.
 @Slf4j
 @RestController
 @RequestMapping("/internal/v1/accounts")

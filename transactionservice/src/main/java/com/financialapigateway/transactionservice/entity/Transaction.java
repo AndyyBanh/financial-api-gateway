@@ -27,7 +27,7 @@ public class Transaction {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID transactionId;
 
-    // references accountNumber String in Account Service
+    // Account number in the Account Service, or EXTERNAL for the outside of a deposit or withdrawal
     @Column(nullable = false)
     private String senderId;
     @Column(nullable = false)
