@@ -9,7 +9,6 @@ import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 
 import java.util.UUID;
 
-// Called when the error handler gives up on a record: sends it to the DLT and reports it as FAILED.
 @Slf4j
 public class TransactionFailureRecoverer implements ConsumerRecordRecoverer {
 
@@ -31,7 +30,6 @@ public class TransactionFailureRecoverer implements ConsumerRecordRecoverer {
      */
     @Override
     public void accept(ConsumerRecord<?, ?> record, Exception exception) {
-        // Throws if the DLT publish fails, so the record is redelivered instead of being lost
         this.deadLetterRecoverer.accept(record, exception);
 
         // Use the record key (transactionId) since the value may not have been deserializable

@@ -1,6 +1,7 @@
 package com.financialapigateway.fraudservice.event;
 
 import com.financialapigateway.fraudservice.enumeration.Status;
+import com.financialapigateway.fraudservice.enumeration.TransactionType;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -19,4 +20,5 @@ public class TransactionEvent {
     private BigDecimal amount;
     private Status status;
     private LocalDateTime createdAt;
+    private TransactionType type = TransactionType.TRANSFER;
 }

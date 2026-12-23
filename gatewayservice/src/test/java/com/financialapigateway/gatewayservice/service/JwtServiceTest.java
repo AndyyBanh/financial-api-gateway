@@ -11,6 +11,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.doReturn;
@@ -35,7 +36,7 @@ public class JwtServiceTest {
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("alice@test.com");
 
-        String token = this.jwtService.generateToken(auth);
+        String token = this.jwtService.generateToken(auth, UUID.randomUUID());
 
         assertNotNull(token);
         assertTrue(this.jwtService.validateToken(token));
@@ -46,7 +47,7 @@ public class JwtServiceTest {
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("alice@test.com");
 
-        String token = this.jwtService.generateToken(auth);
+        String token = this.jwtService.generateToken(auth, UUID.randomUUID());
 
         assertEquals("alice@test.com", this.jwtService.getEmailFromJWT(token));
     }
@@ -63,7 +64,7 @@ public class JwtServiceTest {
 
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("alice@test.com");
-        String token = this.jwtService.generateToken(auth);
+        String token = this.jwtService.generateToken(auth, UUID.randomUUID());
 
         assertFalse(this.jwtService.validateToken(token));
     }
@@ -74,9 +75,20 @@ public class JwtServiceTest {
         when(auth.getName()).thenReturn("alice@test.com");
         doReturn(List.of(new SimpleGrantedAuthority("ROLE_USER"))).when(auth).getAuthorities();
 
-        String token = this.jwtService.generateToken(auth);
+        String token = this.jwtService.generateToken(auth, UUID.randomUUID());
 
         assertEquals("USER", this.jwtService.parseClaims(token).get(JwtService.ROLE_CLAIM, String.class));
+    }
+
+    @Test
+    void shouldPutUserIdClaimInToken() {
+        UUID userId = UUID.randomUUID();
+        Authentication auth = mock(Authentication.class);
+        when(auth.getName()).thenReturn("alice@test.com");
+
+        String token = this.jwtService.generateToken(auth, userId);
+
+        assertEquals(userId.toString(), this.jwtService.parseClaims(token).get(JwtService.USER_ID_CLAIM, String.class));
     }
 
     @Test
@@ -84,7 +96,7 @@ public class JwtServiceTest {
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("alice@test.com");
 
-        String token = this.jwtService.generateToken(auth);
+        String token = this.jwtService.generateToken(auth, UUID.randomUUID());
 
         assertNull(this.jwtService.parseClaims(token).get(JwtService.ROLE_CLAIM));
     }

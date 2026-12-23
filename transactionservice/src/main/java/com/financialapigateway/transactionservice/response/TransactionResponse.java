@@ -1,6 +1,7 @@
 package com.financialapigateway.transactionservice.response;
 
 import com.financialapigateway.transactionservice.enumeration.Status;
+import com.financialapigateway.transactionservice.enumeration.TransactionType;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -19,4 +20,5 @@ public class TransactionResponse {
     private String recipient;
     private BigDecimal amount;
     private LocalDateTime creationDate;
+    private TransactionType type;
 }

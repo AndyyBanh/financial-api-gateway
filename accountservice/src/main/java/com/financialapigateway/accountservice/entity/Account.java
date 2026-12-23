@@ -19,7 +19,6 @@ import java.util.UUID;
 public class Account {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    // accountId
     private UUID id;
 
     @Column(nullable = false)

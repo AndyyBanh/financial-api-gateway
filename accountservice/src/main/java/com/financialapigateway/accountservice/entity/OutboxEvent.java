@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-// A transaction result waiting to be sent to Kafka. Saved in the same DB transaction as the transfer,
+// A transaction result waiting to be sent to Kafka. Saved in the same DB transaction as the balance change,
 // and deleted by OutboxRelay once Kafka confirms the send.
 @Entity
 @Data

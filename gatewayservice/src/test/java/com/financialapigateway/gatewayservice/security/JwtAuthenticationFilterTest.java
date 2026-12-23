@@ -13,10 +13,12 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilterChain;
 import reactor.test.StepVerifier;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,12 +30,16 @@ public class JwtAuthenticationFilterTest {
     private JwtService jwtService;
     private JwtAuthenticationFilter filter;
 
-    // Captures the authentication the filter put in the security context for the next filter
     private final AtomicReference<Authentication> seenAuthentication = new AtomicReference<>();
-    private final WebFilterChain chain = exchange -> ReactiveSecurityContextHolder.getContext()
-            .map(SecurityContext::getAuthentication)
-            .doOnNext(this.seenAuthentication::set)
-            .then();
+    private final AtomicReference<ServerWebExchange> seenExchange = new AtomicReference<>();
+    private final UUID userId = UUID.randomUUID();
+    private final WebFilterChain chain = exchange -> {
+        this.seenExchange.set(exchange);
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .doOnNext(this.seenAuthentication::set)
+                .then();
+    };
 
     @BeforeEach
     void setUp() {
@@ -51,10 +57,14 @@ public class JwtAuthenticationFilterTest {
     }
 
     private String tokenFor(String email, List<? extends GrantedAuthority> authorities) {
+        return tokenFor(email, authorities, this.userId);
+    }
+
+    private String tokenFor(String email, List<? extends GrantedAuthority> authorities, UUID userId) {
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn(email);
         doReturn(authorities).when(auth).getAuthorities();
-        return this.jwtService.generateToken(auth);
+        return this.jwtService.generateToken(auth, userId);
     }
 
     @Test
@@ -78,6 +88,42 @@ public class JwtAuthenticationFilterTest {
 
         assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
         assertNull(this.seenAuthentication.get());
+    }
+
+    @Test
+    void shouldRejectTokenWithoutUserIdClaim() {
+        String token = tokenFor("alice@test.com", List.of(new SimpleGrantedAuthority("ROLE_USER")), null);
+        MockServerWebExchange exchange = exchangeWithToken(token);
+
+        StepVerifier.create(this.filter.filter(exchange, this.chain)).verifyComplete();
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        assertNull(this.seenExchange.get());
+    }
+
+    @Test
+    void shouldForwardUserIdHeader() {
+        String token = tokenFor("alice@test.com", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+
+        StepVerifier.create(this.filter.filter(exchangeWithToken(token), this.chain)).verifyComplete();
+
+        assertEquals(List.of(this.userId.toString()),
+                this.seenExchange.get().getRequest().getHeaders().get(JwtAuthenticationFilter.USER_ID_HEADER));
+    }
+
+    @Test
+    void shouldReplaceUserIdHeaderSentByClient() {
+        String token = tokenFor("alice@test.com", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/transactions/withdraw")
+                        .header("Authorization", "Bearer " + token)
+                        .header("x-user-id", UUID.randomUUID().toString())
+        );
+
+        StepVerifier.create(this.filter.filter(exchange, this.chain)).verifyComplete();
+
+        assertEquals(List.of(this.userId.toString()),
+                this.seenExchange.get().getRequest().getHeaders().get(JwtAuthenticationFilter.USER_ID_HEADER));
     }
 
     @Test

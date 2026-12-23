@@ -1,10 +1,13 @@
 package com.financialapigateway.transactionservice.service;
 
+import com.financialapigateway.transactionservice.dto.CashTransactionDto;
 import com.financialapigateway.transactionservice.dto.TransactionDto;
 import com.financialapigateway.transactionservice.entity.OutboxEvent;
 import com.financialapigateway.transactionservice.entity.Transaction;
 import com.financialapigateway.transactionservice.enumeration.Status;
+import com.financialapigateway.transactionservice.enumeration.TransactionType;
 import com.financialapigateway.transactionservice.event.TransactionResultEvent;
+import com.financialapigateway.transactionservice.exceptions.AccountAccessDeniedException;
 import com.financialapigateway.transactionservice.exceptions.AccountNotFoundException;
 import com.financialapigateway.transactionservice.exceptions.InsufficientBalanceException;
 import com.financialapigateway.transactionservice.exceptions.InvalidAmountException;
@@ -18,6 +21,7 @@ import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -35,27 +39,39 @@ import java.util.stream.Collectors;
 @Service
 public class TransactionService {
 
+    // Stands in for the other side of a deposit or withdrawal, where no second account is involved
+    private static final String EXTERNAL = "EXTERNAL";
+
     private final TransactionRepository transactionRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final AccountClient accountClient;
     private final TransactionTemplate transactionTemplate;
     private final Executor accountLookupExecutor;
+    private final BigDecimal minAmount;
+    private final BigDecimal maxDeposit;
+    private final BigDecimal maxWithdrawal;
 
     @Autowired
     public TransactionService(TransactionRepository transactionRepository, OutboxEventRepository outboxEventRepository, AccountClient accountClient,
-                              TransactionTemplate transactionTemplate, @Qualifier("accountLookupExecutor") Executor accountLookupExecutor) {
+                              TransactionTemplate transactionTemplate, @Qualifier("accountLookupExecutor") Executor accountLookupExecutor,
+                              @Value("${general.limits.min-amount}") BigDecimal minAmount,
+                              @Value("${general.limits.max-deposit}") BigDecimal maxDeposit,
+                              @Value("${general.limits.max-withdrawal}") BigDecimal maxWithdrawal) {
         this.transactionRepository = transactionRepository;
         this.outboxEventRepository = outboxEventRepository;
         this.accountClient = accountClient;
         this.transactionTemplate = transactionTemplate;
         this.accountLookupExecutor = accountLookupExecutor;
+        this.minAmount = minAmount;
+        this.maxDeposit = maxDeposit;
+        this.maxWithdrawal = maxWithdrawal;
     }
 
     /**
      * Rejects amounts that are missing, zero or negative, have more than 2 decimal places,
      * or are too large for the NUMERIC(19,2) column.
      *
-     * @param amount the requested transfer amount
+     * @param amount the requested amount
      */
     private void validateAmount(BigDecimal amount) {
         if (amount == null) {
@@ -85,15 +101,15 @@ public class TransactionService {
      * event to Kafka. The account lookups run before that DB transaction starts, so no DB connection
      * is held while waiting on the Account Service.
      *
+     * @param userId the logged-in user, who must own the sender account
      * @param input
      * @return the saved transaction, still PENDING
      */
-    public TransactionResponse createTransaction(TransactionDto input) {
-        log.debug("Creating transaction");
+    public TransactionResponse createTransaction(UUID userId, TransactionDto input) {
+        log.debug("Creating transaction userId={}", userId);
         validateAmount(input.getAmount());
         AccountResponse sender;
         AccountResponse receiver;
-        // Recipient lookup runs on another thread while this thread looks up the sender
         CompletableFuture<AccountResponse> receiverLookup = CompletableFuture.supplyAsync(
                 () -> this.accountClient.getAccountByAccountNumber(input.getRecipientId()), this.accountLookupExecutor);
         try {
@@ -103,12 +119,106 @@ public class TransactionService {
             log.warn("Sender or recipient account not found for new transaction");
             throw new AccountNotFoundException("Account not found");
         }
+        checkOwner(userId, sender);
         if (sender.getBalance().compareTo(input.getAmount()) < 0) {
             log.warn("Insufficient balance for new transaction senderAccountId={}", sender.getAccountId());
             throw new InsufficientBalanceException("Sender account balance is insufficient");
         }
 
-        Transaction transaction = mapToEntity(input);
+        return savePendingTransaction(TransactionType.TRANSFER, input.getSenderId(), input.getRecipientId(), input.getAmount());
+    }
+
+    /**
+     * Validates and saves a new PENDING deposit. The Account Service adds the money later.
+     *
+     * @param userId the logged-in user, who must own the account
+     * @param input
+     * @return the saved transaction, still PENDING
+     */
+    public TransactionResponse deposit(UUID userId, CashTransactionDto input) {
+        log.debug("Creating deposit userId={}", userId);
+        validateAmount(input.getAmount());
+        validateLimits(input.getAmount(), this.maxDeposit);
+        getOwnedAccount(userId, input.getAccountNumber());
+
+        return savePendingTransaction(TransactionType.DEPOSIT, EXTERNAL, input.getAccountNumber(), input.getAmount());
+    }
+
+    /**
+     * Validates and saves a new PENDING withdrawal. The Account Service checks the balance again
+     * when it takes the money out, since the balance can change before then.
+     *
+     * @param userId the logged-in user, who must own the account
+     * @param input
+     * @return the saved transaction, still PENDING
+     */
+    public TransactionResponse withdraw(UUID userId, CashTransactionDto input) {
+        log.debug("Creating withdrawal userId={}", userId);
+        validateAmount(input.getAmount());
+        validateLimits(input.getAmount(), this.maxWithdrawal);
+        AccountResponse account = getOwnedAccount(userId, input.getAccountNumber());
+        if (account.getBalance().compareTo(input.getAmount()) < 0) {
+            log.warn("Insufficient balance for new withdrawal accountId={}", account.getAccountId());
+            throw new InsufficientBalanceException("Account balance is insufficient");
+        }
+
+        return savePendingTransaction(TransactionType.WITHDRAWAL, input.getAccountNumber(), EXTERNAL, input.getAmount());
+    }
+
+    private void validateLimits(BigDecimal amount, BigDecimal maxAmount) {
+        if (amount.compareTo(this.minAmount) < 0) {
+            log.warn("Rejected new transaction: amount is below the minimum");
+            throw new InvalidAmountException("amount must be at least " + this.minAmount.toPlainString());
+        }
+        if (amount.compareTo(maxAmount) > 0) {
+            log.warn("Rejected new transaction: amount is above the maximum");
+            throw new InvalidAmountException("amount must be at most " + maxAmount.toPlainString());
+        }
+    }
+
+    private AccountResponse getOwnedAccount(UUID userId, String accountNumber) {
+        if (accountNumber == null || accountNumber.isBlank()) {
+            log.warn("Account number is missing userId={}", userId);
+            throw new AccountNotFoundException("Account not found");
+        }
+        AccountResponse account;
+        try {
+            account = this.accountClient.getAccountByAccountNumber(accountNumber);
+        } catch (FeignException.NotFound ex) {
+            log.warn("Account not found userId={}", userId);
+            throw new AccountNotFoundException("Account not found");
+        }
+        checkOwner(userId, account);
+        return account;
+    }
+
+    private void checkOwner(UUID userId, AccountResponse account) {
+        if (!userId.equals(account.getUserId())) {
+            log.warn("Account not owned by user accountId={} userId={}", account.getAccountId(), userId);
+            throw new AccountAccessDeniedException("You do not own this account");
+        }
+    }
+
+    private boolean isOwner(UUID userId, String accountNumber) {
+        if (EXTERNAL.equals(accountNumber)) {
+            return false;
+        }
+        try {
+            return userId.equals(this.accountClient.getAccountByAccountNumber(accountNumber).getUserId());
+        } catch (FeignException.NotFound ex) {
+            return false;
+        }
+    }
+
+    private TransactionResponse savePendingTransaction(TransactionType type, String senderId, String recipientId, BigDecimal amount) {
+        Transaction transaction = new Transaction();
+        transaction.setType(type);
+        transaction.setSenderId(senderId);
+        transaction.setRecipientId(recipientId);
+        transaction.setAmount(amount);
+        transaction.setStatus(Status.PENDING);
+        transaction.setCreatedAt(LocalDateTime.now());
+
         this.transactionTemplate.executeWithoutResult(status -> {
             this.transactionRepository.save(transaction);
             this.outboxEventRepository.save(mapToOutboxEvent(transaction));
@@ -116,17 +226,29 @@ public class TransactionService {
         return mapToResponse(transaction);
     }
 
-    public TransactionResponse getTransactionById(UUID transactionId) {
+    /**
+     * Gets a transaction, if the user owns the sender or recipient account.
+     *
+     * @param userId the logged-in user
+     * @param transactionId
+     * @return the transaction
+     */
+    public TransactionResponse getTransactionById(UUID userId, UUID transactionId) {
         log.debug("Getting transaction transactionId={}", transactionId);
         Transaction transaction = this.transactionRepository.findById(transactionId).orElseThrow(() -> {
             log.warn("Transaction not found transactionId={}", transactionId);
             return new TransactionNotFoundException("Transaction not found");
         });
+        if (!isOwner(userId, transaction.getSenderId()) && !isOwner(userId, transaction.getRecipientId())) {
+            log.warn("Transaction access denied transactionId={} userId={}", transactionId, userId);
+            throw new AccountAccessDeniedException("You are not part of this transaction");
+        }
         return mapToResponse(transaction);
     }
 
-    public List<TransactionResponse> getAllTransactionsByAccountNumber(String accountNumber, Status status) {
+    public List<TransactionResponse> getAllTransactionsByAccountNumber(UUID userId, String accountNumber, Status status) {
         log.debug("Getting transactions by account number status={}", status);
+        getOwnedAccount(userId, accountNumber);
         List<Transaction> transactions;
 
         if (status == null) {
@@ -140,17 +262,17 @@ public class TransactionService {
     }
 
     /**
-     * Counts the transactions an account sent after the given time.
+     * Counts the transfers an account sent after the given time. Withdrawals are not counted.
      * <p>
      * Used by the Fraud Service's frequency rule, so it gets one number instead of the full history.
      *
      * @param senderId account number of the sender
-     * @param since only transactions created after this time are counted
-     * @return number of matching transactions
+     * @param since only transfers created after this time are counted
+     * @return number of matching transfers
      */
     public long countSentTransactionsSince(String senderId, LocalDateTime since) {
         log.debug("Counting sent transactions since={}", since);
-        return this.transactionRepository.countBySenderIdAndCreatedAtAfter(senderId, since);
+        return this.transactionRepository.countBySenderIdAndTypeAndCreatedAtAfter(senderId, TransactionType.TRANSFER, since);
     }
 
     /**
@@ -191,16 +313,6 @@ public class TransactionService {
         }
     }
 
-    private Transaction mapToEntity(TransactionDto input) {
-        Transaction transaction = new Transaction();
-        transaction.setSenderId(input.getSenderId());
-        transaction.setRecipientId(input.getRecipientId());
-        transaction.setAmount(input.getAmount());
-        transaction.setStatus(Status.PENDING);
-        transaction.setCreatedAt(LocalDateTime.now());
-        return transaction;
-    }
-
     private TransactionResponse mapToResponse(Transaction transaction) {
         TransactionResponse response = new TransactionResponse();
         response.setTransactionId(transaction.getTransactionId());
@@ -209,6 +321,7 @@ public class TransactionService {
         response.setSender(transaction.getSenderId());
         response.setRecipient(transaction.getRecipientId());
         response.setCreationDate(transaction.getCreatedAt());
+        response.setType(transaction.getType());
         return response;
     }
 
@@ -220,6 +333,7 @@ public class TransactionService {
         outboxEvent.setRecipientId(input.getRecipientId());
         outboxEvent.setCreatedAt(input.getCreatedAt());
         outboxEvent.setStatus(input.getStatus());
+        outboxEvent.setType(input.getType());
         return outboxEvent;
     }
 }

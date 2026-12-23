@@ -3,6 +3,7 @@ package com.financialapigateway.fraudservice.service;
 import com.financialapigateway.fraudservice.entity.FraudAlert;
 import com.financialapigateway.fraudservice.enumeration.Reason;
 import com.financialapigateway.fraudservice.enumeration.Severity;
+import com.financialapigateway.fraudservice.enumeration.TransactionType;
 import com.financialapigateway.fraudservice.event.TransactionEvent;
 import com.financialapigateway.fraudservice.exceptions.FraudAlertNotFoundException;
 import com.financialapigateway.fraudservice.feignclient.AccountClient;
@@ -56,18 +57,20 @@ public class FraudAlertService {
     }
 
     /**
-        Fraud detection logic
+        Fraud detection logic (transfers only; deposits and withdrawals are skipped)
 
         Rules:
         1. Large Amounts (transactions over 10k get flagged)
-
-        Need Feign/rest template add later
-        2. High percentage of balance (if amount exceeds 80% of sender balance)
+        2. High percentage of balance (if amount is 80% or more of sender balance)
         3. Unusual freq (if the sender sent 10 or more transactions within 10 minutes)
 
      */
     public void processTransaction(TransactionEvent event) {
         log.debug("Checking transaction for fraud transactionId={}", event.getTransactionId());
+        if (event.getType() != TransactionType.TRANSFER) {
+            log.debug("Not a transfer, skipping transactionId={}", event.getTransactionId());
+            return;
+        }
         if (this.fraudAlertRepository.existsByTransactionId(event.getTransactionId())) {
             log.debug("Alert already exists, skipping transactionId={}", event.getTransactionId());
             return;

@@ -29,21 +29,22 @@ public class AccountController {
         return ResponseEntity.ok(this.accountService.createAccount(input));
     }
 
+    // X-User-Id is set by the gateway from the verified JWT
     @GetMapping("/{accountId}")
-    public ResponseEntity<AccountResponse> getAccountByAccountId(@PathVariable UUID accountId) {
+    public ResponseEntity<AccountResponse> getAccountByAccountId(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID accountId) {
         log.debug("Received get account request accountId={}", accountId);
-        return ResponseEntity.ok(this.accountService.getAccountById(accountId));
+        return ResponseEntity.ok(this.accountService.getOwnedAccountById(userId, accountId));
     }
 
     @GetMapping(params = "accountNumber")
-    public ResponseEntity<AccountResponse> getAccountByAccountNumber(@RequestParam String accountNumber) {
+    public ResponseEntity<AccountResponse> getAccountByAccountNumber(@RequestHeader("X-User-Id") UUID userId, @RequestParam String accountNumber) {
         log.debug("Received get account by account number request");
-        return ResponseEntity.ok(this.accountService.getAccountByAccountNumber(accountNumber));
+        return ResponseEntity.ok(this.accountService.getOwnedAccountByAccountNumber(userId, accountNumber));
     }
 
     @GetMapping(params = "userId")
-    public ResponseEntity<List<AccountResponse>> getAccountsByUserId(@RequestParam UUID userId) {
+    public ResponseEntity<List<AccountResponse>> getAccountsByUserId(@RequestHeader("X-User-Id") UUID requesterId, @RequestParam UUID userId) {
         log.debug("Received get accounts request userId={}", userId);
-        return ResponseEntity.ok(this.accountService.getAllAccountsByUserId(userId));
+        return ResponseEntity.ok(this.accountService.getAllAccountsByUserId(requesterId, userId));
     }
 }

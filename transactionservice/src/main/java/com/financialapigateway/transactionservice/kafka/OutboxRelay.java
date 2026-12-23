@@ -79,6 +79,7 @@ public class OutboxRelay {
         event.setAmount(row.getAmount());
         event.setStatus(row.getStatus());
         event.setCreatedAt(row.getCreatedAt());
+        event.setType(row.getType());
         return event;
     }
 }

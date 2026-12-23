@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Financial API Gateway: architecture</title>
+<meta name="description" content="An interactive architecture diagram. Trace a transfer, deposit or withdrawal through an event-driven system, and see what happens when a message can't be handled.">
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #020617; color: #f1f5f9; font: 15px/1.55 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; padding: 28px 20px; }
+.container { max-width: 1280px; margin: 0 auto; }
+a { color: #22d3ee; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+
+header { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+.heading { flex: 1; }
+h1 { font-size: 24px; line-height: 1.25; display: flex; align-items: center; gap: 12px; }
+.pulse { flex: none; width: 11px; height: 11px; border-radius: 50%; background: #22d3ee; animation: pulse 2s infinite; }
+@keyframes pulse { 50% { opacity: .4; } }
+.subtitle { color: #94a3b8; margin: 6px 0 0 23px; }
+
+button { font: inherit; color: #f1f5f9; background: #0f172a; border: 1px solid #334155; border-radius: 6px; cursor: pointer; min-height: 40px; padding: 6px 16px; }
+button:hover:not(:disabled) { border-color: #94a3b8; }
+button:disabled { opacity: .45; cursor: default; }
+.toolbar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.toolbar-actions { display: none; gap: 8px; }
+.toolbar.open .toolbar-actions { display: flex; }
+.toolbar button { padding: 6px 12px; }
+
+.pick { display: flex; flex-wrap: wrap; gap: 14px 40px; margin-bottom: 16px; }
+.group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.group span { color: #94a3b8; flex-basis: 100%; }
+#flows [aria-pressed="true"] { background: #064e3b; border-color: #34d399; }
+#problems [aria-pressed="true"] { background: #4c0f24; border-color: #fb7185; }
+
+.diagram { border: 1px solid #1e293b; border-radius: 12px; background: #020617; }
+.scroll { overflow-x: auto; padding: 12px; }
+.scroll svg { display: block; width: 100%; min-width: 940px; height: auto; }
+.bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: #0f172a; border-top: 1px solid #334155; border-radius: 0 0 11px 11px; }
+.exporting .bar { position: static; }
+.bar p { flex: 1; min-height: 70px; padding-right: 16px; }
+.bar small { display: block; font-size: 14px; color: #cbd5e1; }
+#next { min-width: 124px; background: #f1f5f9; border-color: #f1f5f9; color: #020617; font-weight: 600; }
+
+.panel, .card { border: 1px solid #1e293b; border-radius: 12px; background: #0f172a; padding: 20px; }
+.panel { margin-top: 20px; }
+h2 { font-size: 18px; line-height: 1.3; }
+.state { display: flex; flex-wrap: wrap; gap: 8px 40px; padding: 12px 0 16px; }
+.state dt { color: #94a3b8; font-size: 14px; }
+.state dd { font-size: 19px; font-weight: 600; }
+.good { color: #34d399; } .bad { color: #fb7185; } .wait { color: #fbbf24; }
+.steps { list-style: none; border-top: 1px solid #1e293b; }
+.steps li { border-bottom: 1px solid #1e293b; }
+.steps button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; border-radius: 0; padding: 6px 0; color: #94a3b8; }
+.steps button:hover { color: #f1f5f9; }
+.steps .n { flex: none; width: 28px; height: 28px; line-height: 26px; font-size: 13px; text-align: center; border: 1px solid #334155; border-radius: 50%; }
+.steps .open button { color: #f1f5f9; font-weight: 600; }
+.steps .open .n { background: #f1f5f9; color: #020617; }
+.detail { padding: 0 0 14px 40px; max-width: 850px; }
+.detail .tech { color: #94a3b8; font-size: 14px; margin-top: 6px; }
+
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; }
+.card h2 { font-size: 16px; display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.card-dot { width: 9px; height: 9px; border-radius: 50%; }
+.card ul { list-style: none; color: #cbd5e1; font-size: 14px; }
+.card li + li { margin-top: 8px; }
+footer { color: #94a3b8; font-size: 14px; margin-top: 20px; text-align: center; }
+
+@media (max-width: 760px) {
+  body { padding: 18px 10px; }
+  h1 { font-size: 20px; }
+  header { flex-wrap: wrap; }
+  .cards { grid-template-columns: 1fr; }
+  .bar { flex-wrap: wrap; } .bar p { flex-basis: 100%; min-height: 0; padding: 0; } .bar small { display: none; } .bar button { flex: 1; }
+  .detail { padding-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+@media print { .toolbar { display: none !important; } .bar { position: static; } }
+</style>
+</head>
+<body>
+<div class="container" id="report-container">
+<header>
+  <div class="heading">
+    <h1><span class="pulse"></span>Financial API Gateway</h1>
+    <p class="subtitle">How a payment moves through the services as events. <a href="https://github.com/AndyyBanh/financial-api-gateway">View the code on GitHub</a></p>
+  </div>
+  <div class="toolbar" id="toolbar">
+    <div class="toolbar-actions" id="toolbar-actions">
+      <button type="button" id="copy">📋 Copy</button>
+      <button type="button" id="png">🖼️ PNG</button>
+      <button type="button" id="pdf">📄 PDF</button>
+    </div>
+    <button type="button" class="toolbar-toggle" id="toolbar-toggle" aria-label="Export options" aria-expanded="false" aria-controls="toolbar-actions">⋯</button>
+  </div>
+</header>
+<main>
+  <div class="pick">
+    <div class="group" id="flows" role="group" aria-labelledby="flows-label"><span id="flows-label">Trace a payment</span></div>
+    <div class="group" id="problems" role="group" aria-labelledby="problems-label"><span id="problems-label">When something goes wrong</span></div>
+  </div>
+  <div class="diagram">
+    <div class="scroll" id="diagram" tabindex="0" role="group" aria-label="Diagram, scrolls sideways on small screens"></div>
+    <div class="bar">
+      <p id="now" aria-live="polite"></p>
+      <button id="back" type="button">Back</button>
+      <button id="play" type="button">Play</button>
+      <button id="next" type="button">Next</button>
+    </div>
+  </div>
+  <section class="panel" aria-labelledby="trace-title">
+    <h2 id="trace-title"></h2>
+    <dl class="state" id="state"></dl>
+    <ol class="steps" id="steps"></ol>
+  </section>
+  <div class="cards">
+    <section class="card">
+      <h2><span class="card-dot" style="background:#22d3ee"></span>Requests</h2>
+      <ul>
+        <li>Every request enters through the gateway, so rate limits and login checks live in one place.</li>
+        <li>The gateway tells each service who is asking. The services then check who owns the account.</li>
+        <li>Each service has its own database, so one can change without breaking the others.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2><span class="card-dot" style="background:#fb923c"></span>Events</h2>
+      <ul>
+        <li>The app gets an answer right away, while the money moves in the background.</li>
+        <li>Data and its event are saved together (the outbox), so a crash can't lose one of them.</li>
+        <li>The Account and Fraud services read the same events separately, so a slow fraud check never holds up a payment.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2><span class="card-dot" style="background:#fb7185"></span>Recovery</h2>
+      <ul>
+        <li>If Kafka goes down, events wait in the outbox and go out once it's back.</li>
+        <li>If the same event arrives twice, the repeat is recognised and ignored, so money moves only once.</li>
+        <li>If an event keeps failing, it is set aside in a dead-letter topic, so it doesn't block the ones behind it.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+<footer>A simulation that follows the project's code. It isn't connected to live services, and it shows the main connections, not every call.</footer>
+</div>
+
+<script>
+const COLORS = {
+  client: ['rgba(8,51,68,0.4)', '#22d3ee'], service: ['rgba(6,78,59,0.4)', '#34d399'], store: ['rgba(76,29,149,0.4)', '#a78bfa'],
+  security: ['rgba(136,19,55,0.4)', '#fb7185'], topic: ['rgba(251,146,60,0.18)', '#fb923c']
+};
+
+// kind, x, y, width, height, name, description
+const NODES = {
+  app: ['client', 342, 20, 180, 50, 'Alice\'s app', 'sends requests'],
+  gw: ['service', 360, 132, 520, 98, 'API Gateway', 'the only way in'],
+  redis: ['store', 40, 156, 170, 50, 'Redis', 'rate limit counts'],
+  users: ['store', 1030, 156, 170, 50, 'gateway-db', 'users'],
+  tx: ['service', 40, 330, 340, 110, 'Transaction Service', 'checks and records payments'],
+  acct: ['service', 450, 330, 340, 110, 'Account Service', 'moves the money'],
+  fraud: ['service', 860, 330, 340, 110, 'Fraud Service', 'looks for suspicious transfers'],
+  rdlt: ['topic', 56, 560, 180, 54, 'transaction-results-dlt', 'results set aside'],
+  results: ['topic', 312, 560, 188, 54, 'transaction-results', 'complete or failed'],
+  events: ['topic', 596, 560, 188, 54, 'transactions', 'payments to process'],
+  tdlt: ['topic', 880, 560, 160, 54, 'transactions-dlt', 'payments set aside'],
+  txdb: ['store', 40, 700, 340, 86, 'transaction-db', ''],
+  acctdb: ['store', 450, 700, 340, 86, 'account-db', ''],
+  frauddb: ['store', 860, 700, 340, 86, 'fraud-db', '']
+};
+
+// Parts inside a box: parent, x, y, width, height, name, colour if different
+const PARTS = {
+  'gw-limit': ['gw', 375, 178, 115, 38, 'Rate limiter', 'security'],
+  'gw-token': ['gw', 500, 178, 115, 38, 'Token check', 'security'],
+  'gw-route': ['gw', 625, 178, 115, 38, 'Router'],
+  'gw-login': ['gw', 750, 178, 115, 38, 'Register, login', 'security'],
+  'tx-listen': ['tx', 54, 388, 98, 38, 'Kafka listener'],
+  'tx-api': ['tx', 161, 388, 98, 38, 'API'],
+  'tx-send': ['tx', 268, 388, 98, 38, 'Outbox sender'],
+  'acct-send': ['acct', 464, 388, 98, 38, 'Outbox sender'],
+  'acct-listen': ['acct', 571, 388, 98, 38, 'Kafka listener'],
+  'acct-api': ['acct', 678, 388, 98, 38, 'API'],
+  'fraud-listen': ['fraud', 874, 388, 98, 38, 'Kafka listener'],
+  'fraud-rules': ['fraud', 981, 388, 98, 38, 'Fraud rules'],
+  'fraud-api': ['fraud', 1088, 388, 98, 38, 'Alerts API'],
+  'txdb-rows': ['txdb', 54, 734, 211, 36, 'transactions'],
+  'txdb-outbox': ['txdb', 273, 734, 95, 36, 'outbox_events'],
+  'acctdb-outbox': ['acctdb', 457, 734, 95, 36, 'outbox_events'],
+  'acctdb-rows': ['acctdb', 559, 734, 72, 36, 'accounts'],
+  'acctdb-done': ['acctdb', 638, 734, 145, 36, 'processed_transactions'],
+  'frauddb-rows': ['frauddb', 874, 734, 312, 36, 'fraud_alerts']
+};
+
+// kind, corner points, label, label position
+const WIRES = {
+  ag: ['client', [[432, 70], [432, 132]], 'HTTP', [456, 90]],
+  gr: ['store', [[360, 181], [210, 181]], 'count', [285, 181]],
+  gu: ['security', [[880, 181], [1030, 181]], 'log in', [955, 181]],
+  gt: ['service', [[640, 230], [640, 262], [200, 262], [200, 330]], 'HTTP', [420, 262]],
+  ga: ['service', [[682, 230], [682, 330]], '', null],
+  gf: ['service', [[725, 230], [725, 262], [1137, 262], [1137, 330]], 'HTTP', [930, 262]],
+  ta: ['service', [[380, 385], [450, 385]], 'look up', [415, 368]],
+  fa: ['service', [[860, 385], [790, 385]], 'balance', [825, 368]],
+  ft: ['service', [[1030, 330], [1030, 296], [235, 296], [235, 330]], 'recent transfers?', [525, 296]],
+  tp: ['store', [[250, 440], [250, 700]], 'save', [226, 664]],
+  to: ['store', [[290, 700], [290, 440]], 'outbox', [320, 664]],
+  ao: ['store', [[530, 700], [530, 440]], 'outbox', [500, 664]],
+  ap: ['store', [[582, 440], [582, 700]], 'save', [606, 664]],
+  fp: ['store', [[1060, 440], [1060, 700]], 'save alert', [1104, 664]],
+  tt: ['topic', [[352, 440], [352, 500], [612, 500], [612, 560]], 'publish', [410, 500]],
+  tc: ['topic', [[636, 560], [636, 440]], 'read', [636, 526]],
+  tf: ['topic', [[760, 560], [760, 476], [890, 476], [890, 440]], 'read', [825, 476]],
+  ar: ['topic', [[472, 440], [472, 560]], 'publish', [438, 528]],
+  af: ['topic', [[600, 440], [600, 464], [491, 464], [491, 560]], 'failed', [556, 464]],
+  rt: ['topic', [[326, 560], [326, 476], [128, 476], [128, 440]], 'read', [190, 476]],
+  rd: ['topic', [[80, 440], [80, 560]], 'give up', [80, 512]],
+  ad: ['topic', [[662, 440], [662, 500], [900, 500], [900, 560]], 'give up', [825, 500]],
+  fd: ['topic', [[950, 440], [950, 560]], 'give up', [950, 512]]
+};
+
+// on: boxes or parts in use. lines: fwd follows the wire, back goes against it, both, or cut
+const gateway = { t: 'The gateway checks the request', d: 'It checks that Alice isn\'t sending too many requests and that her login token is genuine. Then it passes the request on, labelled with her user ID.', why: 'Every request comes through one front door, so these checks live in one place.', tech: 'The user ID comes from the token and replaces any X-User-Id header the client sent', on: ['gw-limit', 'gw-token', 'gw-route', 'redis', 'tx-api'], lines: { gr: 'both', gt: 'fwd' } };
+const save = { t: 'The payment and its event are saved', d: 'The payment is saved as pending, together with an event waiting to be sent.', why: 'Both are saved in one step, so a crash can\'t leave a payment that nobody hears about.', tech: 'Outbox pattern: two rows, one database transaction', on: ['tx-api', 'txdb-rows', 'txdb-outbox'], lines: { tp: 'fwd' }, s: { status: 'PENDING' } };
+const answer = { t: 'Alice gets an answer', d: 'Her app hears that the payment is pending. The money hasn\'t moved yet.', why: 'She doesn\'t have to wait for the rest.', tech: 'The app can check GET /api/v1/transactions/{id} for the final status', on: ['tx-api', 'gw-route', 'app'], lines: { gt: 'back', ag: 'back' } };
+const publish = { t: 'The event goes to Kafka', d: 'A background job picks up the waiting event, sends it to Kafka, then removes it from the outbox.', why: 'It is only removed once Kafka confirms it, so nothing is lost if Kafka is down.', tech: 'Topic: transactions', on: ['txdb-outbox', 'tx-send', 'events'], lines: { to: 'fwd', tt: 'fwd' } };
+const result = { t: 'The result goes back as an event', d: 'The Account Service has its own outbox. Its background job sends the result to Kafka.', tech: 'Topic: transaction-results', on: ['acctdb-outbox', 'acct-send', 'results'], lines: { ao: 'fwd', ar: 'fwd' } };
+const complete = { t: 'The payment is complete', d: 'The Transaction Service reads the result and marks the payment complete.', why: 'Only a pending payment can change, so a repeated result has no effect.', on: ['results', 'tx-listen', 'txdb-rows'], lines: { rt: 'fwd', tp: 'fwd' }, s: { status: 'COMPLETE' } };
+const skipFraud = { t: 'The Fraud Service skips it', d: 'It reads the same event on its own, sees that it isn\'t a transfer, and does nothing.', why: 'Its rules are about money sent to other people.', on: ['events', 'fraud-listen'], lines: { tf: 'fwd' } };
+const moveTech = 'Balances, the payment ID and the result event are saved in one database transaction';
+const moveOn = ['events', 'acct-listen', 'acctdb-rows', 'acctdb-done', 'acctdb-outbox'];
+
+const FLOWS = [
+  { name: 'Transfer', title: 'Transfer: Alice sends Bob $50', bob: true, steps: [
+    { t: 'Alice sends $50 to Bob', d: 'Her app sends the request with the token she got when she logged in.', tech: 'POST /api/v1/transactions', on: ['app', 'gw-limit'], lines: { ag: 'fwd' } },
+    gateway,
+    { t: 'Are both accounts OK?', d: 'The Transaction Service asks the Account Service for both accounts. They must exist, Alice must own the sending one, and she needs enough money.', why: 'Sending from someone else\'s account is refused here, before anything is saved.', tech: 'Two HTTP lookups at the same time. Not the owner: 403. Not enough money: 400.', on: ['tx-api', 'acct-api'], lines: { ta: 'both' } },
+    save, answer, publish,
+    { t: 'The money moves', d: 'The Account Service reads the event, checks the balance again, takes $50 from Alice and gives it to Bob.', why: 'Her balance could have changed since the first check. The payment ID is saved too, so a repeated event is ignored.', tech: moveTech, on: moveOn, lines: { tc: 'fwd', ap: 'fwd' }, s: { a: 450, b: 70 } },
+    result, complete,
+    { t: 'Meanwhile, a fraud check', d: 'The Fraud Service reads the same event on its own. It looks for a large amount, most of a balance leaving at once, or many transfers in a short time. This one is fine.', why: 'If a rule matched, it would save an alert. An alert never blocks the payment.', tech: 'A second consumer group. It asks the Account Service for the balance and the Transaction Service for the recent transfer count.', on: ['events', 'fraud-listen', 'fraud-rules', 'acct-api', 'tx-api'], lines: { tf: 'fwd', fa: 'both', ft: 'both' } }
+  ]},
+  { name: 'Deposit', title: 'Deposit: Alice adds $100', steps: [
+    { t: 'Alice deposits $100', d: 'Her app sends her account number, the amount and her login token.', tech: 'POST /api/v1/transactions/deposit', on: ['app', 'gw-limit'], lines: { ag: 'fwd' } },
+    gateway,
+    { t: 'Is the deposit allowed?', d: 'The amount must be within the deposit limits, and Alice must own the account.', why: 'There\'s no balance check, because money is only coming in.', tech: 'One HTTP lookup. Not the owner: 403. Outside the limits: 400.', on: ['tx-api', 'acct-api'], lines: { ta: 'both' } },
+    save, answer, publish,
+    { t: 'The money is added', d: 'The Account Service reads the event and adds $100 to Alice\'s balance.', why: 'Deposits use the same topic as transfers, so they get the same protection against lost and repeated events.', tech: moveTech, on: moveOn, lines: { tc: 'fwd', ap: 'fwd' }, s: { a: 600 } },
+    result, complete, skipFraud
+  ]},
+  { name: 'Withdraw', title: 'Withdraw: Alice takes out $50', steps: [
+    { t: 'Alice withdraws $50', d: 'Her app sends her account number, the amount and her login token.', tech: 'POST /api/v1/transactions/withdraw', on: ['app', 'gw-limit'], lines: { ag: 'fwd' } },
+    gateway,
+    { t: 'Is the withdrawal allowed?', d: 'The amount must be within the withdrawal limits, Alice must own the account, and she needs enough money.', why: 'Ownership is checked before the balance, so nobody can use this to find out what someone else has.', tech: 'One HTTP lookup. Not the owner: 403. Outside the limits or not enough money: 400.', on: ['tx-api', 'acct-api'], lines: { ta: 'both' } },
+    save, answer, publish,
+    { t: 'The money is taken out', d: 'The Account Service checks the balance a second time, then takes $50 from Alice\'s account.', why: 'Another payment could have used the money since the first check. If so, this one ends as failed and no money moves.', tech: moveTech, on: moveOn, lines: { tc: 'fwd', ap: 'fwd' }, s: { a: 450 } },
+    result, complete, skipFraud
+  ]},
+  { name: 'Payment can\'t be processed', title: 'Dead letter: the Account Service can\'t process a transfer', bob: true, problem: true, start: { status: 'PENDING' }, steps: [
+    { t: 'The event is on its way', d: 'Alice\'s $50 transfer to Bob is saved as pending, and its event has been sent to Kafka.', on: ['tx-send', 'events'], lines: { tt: 'fwd' } },
+    { t: 'The Account Service can\'t finish', d: 'It reads the event, but its database isn\'t responding. No balance has changed.', why: 'The balances change together or not at all, so money can\'t leave Alice without reaching Bob.', tech: 'The database transaction rolls back', on: ['events', 'acct-listen'], lines: { tc: 'fwd', ap: 'cut' }, broken: ['acctdb'] },
+    { t: 'It retries, waiting longer each time', d: 'It tries three more times, with a longer pause before each one.', why: 'Many problems, like a restart, fix themselves in a few seconds.', tech: 'Exponential backoff. Errors that a retry can\'t fix, like a malformed message, skip this step.', on: ['acct-listen'], lines: { ap: 'cut' }, broken: ['acctdb'] },
+    { t: 'The event is set aside', d: 'After the last try, the event moves to a dead-letter topic, where someone can look into it.', why: 'One bad event shouldn\'t block all the payments behind it.', tech: 'Topic: transactions-dlt. The Fraud Service sets aside events it can\'t check in the same topic.', on: ['acct-listen', 'tdlt'], lines: { ad: 'fwd' } },
+    { t: 'The failure is reported', d: 'The Account Service also sends a failed result.', why: 'Without it, the payment would stay pending forever.', tech: 'Sent straight to transaction-results, not through the outbox, because the database may be the thing that\'s down', on: ['acct-listen', 'results'], lines: { af: 'fwd' } },
+    { t: 'Alice sees that it failed', d: 'The Transaction Service marks the payment failed. Her money never moved.', on: ['results', 'tx-listen', 'txdb-rows'], lines: { rt: 'fwd', tp: 'fwd' }, s: { status: 'FAILED' } }
+  ]},
+  { name: 'Result can\'t be saved', title: 'Dead letter: the Transaction Service can\'t save a result', bob: true, problem: true, start: { status: 'PENDING', a: 450, b: 70 }, steps: [
+    { t: 'The money has moved', d: 'The Account Service has moved $50 from Alice to Bob and sends the result to Kafka.', on: ['acctdb-outbox', 'acct-send', 'results'], lines: { ao: 'fwd', ar: 'fwd' } },
+    { t: 'The result can\'t be saved', d: 'The Transaction Service reads the result, but its own database isn\'t responding.', on: ['results', 'tx-listen'], lines: { rt: 'fwd', tp: 'cut' }, broken: ['txdb'] },
+    { t: 'It retries, waiting longer each time', d: 'It tries three more times, with a longer pause before each one.', why: 'If the database comes back in time, the payment completes and nobody notices.', tech: 'Exponential backoff, the same as in the other services', on: ['tx-listen'], lines: { tp: 'cut' }, broken: ['txdb'] },
+    { t: 'The result is set aside', d: 'After the last try, the result moves to its own dead-letter topic.', why: 'It isn\'t lost, and the results behind it can carry on.', tech: 'Topic: transaction-results-dlt', on: ['tx-listen', 'rdlt'], lines: { rd: 'fwd' } },
+    { t: 'The payment stays pending', d: 'The balances are right, but Alice still sees a pending payment. Someone has to replay the result by hand to complete it.', why: 'Replaying is safe: it only updates the status and never moves money again.', tech: 'Nothing reads the dead-letter topics automatically yet', on: ['rdlt', 'txdb-rows'] }
+  ]}
+];
+
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let flow = 0, step = 0, timer = null;
+
+function rounded(pts) {
+  let d = `M${pts[0]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const c = pts[i];
+    const near = to => { const len = Math.hypot(to[0] - c[0], to[1] - c[1]), r = Math.min(8, len / 2); return [c[0] + (to[0] - c[0]) / len * r, c[1] + (to[1] - c[1]) / len * r]; };
+    d += `L${near(pts[i - 1])}Q${c} ${near(pts[i + 1])}`;
+  }
+  return d + `L${pts[pts.length - 1]}`;
+}
+
+function draw() {
+  // These styles sit inside the SVG so that exported images keep them.
+  const css = `
+    text { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; fill: #fff; text-anchor: middle; }
+    .node, .part { opacity: .5; } .wire { opacity: .45; }
+    .node.used, .part.used, .wire.used { opacity: 1; }
+    .sub { fill: #94a3b8; }
+    .node.now > .box { stroke-width: 3; } .part.now .box { stroke-width: 2.5; fill: #334155; }
+    .node.broken > .box { stroke: #fb7185; stroke-width: 3; stroke-dasharray: 6 4; fill: rgba(136,19,55,0.4); }
+    .line { fill: none; stroke: #64748b; stroke-width: 1.5; } .wire.topic .line { stroke-dasharray: 6 4; }
+    .wire text { fill: #94a3b8; } .wire .cross { display: none; stroke: #fb7185; stroke-width: 4; }
+    .wire.now .line { stroke-width: 3; } .wire.now text { fill: #fff; }
+    ${Object.entries(COLORS).map(([k, c]) => `.wire.now.${k} .line { stroke: ${c[1]}; }`).join(' ')}
+    .wire.now.cut .line { stroke: #fb7185; } .wire.cut .cross { display: block; }
+    .dot { fill: #fff; }
+    .note { text-anchor: start; fill: #94a3b8; }`;
+  const heads = Object.entries({ idle: '#64748b', bad: '#fb7185', ...Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, c[1]])) })
+    .map(([k, c]) => `<marker id="h-${k}" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="11" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0l10 4-10 4z" fill="${c}"/></marker>`).join('');
+  const rect = (cls, x, y, w, h, extra) => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="6" ${extra}/>`;
+  const wires = Object.entries(WIRES).map(([id, [kind, pts, label, at]]) => {
+    const w = label.length * 6.1 + 8, [x, y] = pts[0], cy = y + 46;
+    return `<g class="wire ${kind}" id="w-${id}"><path class="line" d="${rounded(pts)}"/>`
+      + (label ? `<rect x="${at[0] - w / 2}" y="${at[1] - 8}" width="${w}" height="16" fill="#020617"/><text x="${at[0]}" y="${at[1] + 3.5}" font-size="10">${label}</text>` : '')
+      + `<path class="cross" d="M${x - 9} ${cy - 9}l18 18m0-18l-18 18"/><g class="move"></g></g>`;
+  }).join('');
+  const nodes = Object.entries(NODES).map(([id, [kind, x, y, w, h, name, sub]]) => {
+    const [fill, stroke] = COLORS[kind], cx = x + w / 2;
+    return `<g class="node" id="n-${id}">${rect('back', x, y, w, h, 'fill="#0f172a"')}${rect('box', x, y, w, h, `fill="${fill}" stroke="${stroke}" stroke-width="1.5"`)}`
+      + `<text class="name" x="${cx}" y="${y + 22}" font-size="${name.length > 20 ? 11.5 : 13}" font-weight="600">${name}</text>${sub ? `<text class="sub" x="${cx}" y="${y + 38}" font-size="10.5">${sub}</text>` : ''}</g>`;
+  }).join('');
+  const parts = Object.entries(PARTS).map(([id, [parent, x, y, w, h, name, kind]]) =>
+    `<g class="part" id="n-${id}">${rect('box', x, y, w, h, `fill="#0f172a" stroke="${COLORS[kind || NODES[parent][0]][1]}" stroke-width="1"`)}<text x="${x + w / 2}" y="${y + h / 2 + 3.5}" font-size="10">${name}</text></g>`).join('');
+  const keys = [['Client', 'client'], ['Service', 'service'], ['Security', 'security'], ['Kafka topic', 'topic'], ['Database or cache', 'store']]
+    .map(([name, k], i) => `<rect x="${40 + i * 135}" y="840" width="20" height="13" rx="3" fill="${COLORS[k][0]}" stroke="${COLORS[k][1]}"/><text class="note" x="${67 + i * 135}" y="850.5" font-size="11">${name}</text>`).join('');
+  $('diagram').innerHTML = `<svg viewBox="0 0 1240 870" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architecture diagram. The steps below describe each flow in words.">
+    <style>${css}</style>
+    <defs>${heads}<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern></defs>
+    <rect width="1240" height="870" fill="url(#grid)"/>
+    <rect x="16" y="108" width="1208" height="702" rx="12" fill="none" stroke="#fbbf24" stroke-dasharray="8,4"/>
+    <text class="note" x="32" y="130" font-size="11" style="fill:#fbbf24">Docker Compose</text>
+    <rect x="40" y="540" width="1160" height="98" rx="8" fill="rgba(251,146,60,0.05)" stroke="#fb923c" stroke-opacity="0.5"/>
+    <text class="note" x="56" y="630" font-size="11" style="fill:#fb923c">Kafka</text>
+    ${wires}${nodes}${parts}${keys}
+    <path d="M770 847h30" stroke="#94a3b8" stroke-width="2"/><text class="note" x="808" y="850.5" font-size="11">Direct call or save</text>
+    <path d="M985 847h30" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/><text class="note" x="1023" y="850.5" font-size="11">Kafka event</text>
+  </svg>`;
+}
+
+function render() {
+  const f = FLOWS[flow], st = f.steps[step], lines = st.lines || {}, broken = st.broken || [];
+  const s = Object.assign({ status: 'Not sent', a: 500, b: 20 }, f.start, ...f.steps.slice(0, step + 1).map(x => x.s || {}));
+  const withParents = ids => new Set(ids.flatMap(id => PARTS[id] ? [id, PARTS[id][0]] : [id]));
+  const used = withParents(f.steps.flatMap(x => [...x.on, ...(x.broken || [])])), now = withParents(st.on);
+
+  document.querySelectorAll('.node, .part').forEach(el => {
+    const id = el.id.slice(2);
+    el.classList.toggle('used', used.has(id));
+    el.classList.toggle('now', now.has(id));
+    el.classList.toggle('broken', broken.includes(id));
+  });
+  document.querySelectorAll('.wire').forEach(el => {
+    const id = el.id.slice(2), way = lines[id], path = el.querySelector('.line');
+    el.classList.toggle('used', f.steps.some(x => x.lines && x.lines[id]));
+    el.classList.toggle('now', !!way);
+    el.classList.toggle('cut', way === 'cut');
+    const head = `url(#h-${way === 'cut' ? 'bad' : way ? WIRES[id][0] : 'idle'})`;
+    path.setAttribute('marker-end', way === 'back' ? 'none' : head);
+    path.setAttribute('marker-start', way === 'back' || way === 'both' ? head : 'none');
+    const points = { fwd: '0;1', back: '1;0', both: '0;1;0' }[way];
+    el.querySelector('.move').innerHTML = points && !calm.matches
+      ? `<circle class="dot" r="5"><animateMotion path="${path.getAttribute('d')}" dur="${way === 'both' ? 2.8 : 1.8}s" repeatCount="indefinite" calcMode="linear" keyPoints="${points}" keyTimes="${way === 'both' ? '0;.5;1' : '0;1'}"/></circle>` : '';
+  });
+
+  $('trace-title').textContent = f.title;
+  const tone = { COMPLETE: 'good', FAILED: 'bad', PENDING: 'wait' }[s.status] || '';
+  $('state').innerHTML = `<div><dt>Payment</dt><dd class="${tone}">${s.status}</dd></div><div><dt>Alice's balance</dt><dd>$${s.a}</dd></div>`
+    + (f.bob ? `<div><dt>Bob's balance</dt><dd>$${s.b}</dd></div>` : '');
+  [...$('steps').children].forEach((li, i) => {
+    li.className = i === step ? 'open' : '';
+    li.firstElementChild.setAttribute('aria-expanded', i === step);
+    li.lastElementChild.hidden = i !== step;
+  });
+  $('now').innerHTML = `<b>Step ${step + 1} of ${f.steps.length}: ${st.t}</b><small>${st.d}</small>`;
+  $('back').disabled = step === 0;
+  $('next').textContent = atEnd() ? 'Start again' : 'Next';
+  $('play').textContent = timer ? 'Pause' : 'Play';
+}
+
+function atEnd() { return step === FLOWS[flow].steps.length - 1; }
+function stop() { clearInterval(timer); timer = null; }
+function go(to) { step = to; render(); }
+function showStep() {
+  const boxes = [...document.querySelectorAll('.part.now, .node.broken, .node.now')].map(el => el.getBoundingClientRect());
+  const top = Math.min(...boxes.map(b => b.top)), bottom = Math.max(...boxes.map(b => b.bottom));
+  const left = Math.min(...boxes.map(b => b.left)), right = Math.max(...boxes.map(b => b.right));
+  const room = innerHeight - document.querySelector('.bar').offsetHeight, behavior = calm.matches ? 'auto' : 'smooth';
+  if (top < 0 || bottom > room) scrollBy({ top: Math.min(top - 12, Math.max(bottom + 12 - room, $('diagram').getBoundingClientRect().top)), behavior });
+  const view = $('diagram').getBoundingClientRect();
+  if (left < view.left || right > view.right) $('diagram').scrollBy({ left: (left + right) / 2 - (view.left + view.right) / 2, behavior });
+}
+function choose(i) {
+  stop(); flow = i; step = 0;
+  document.querySelectorAll('[data-flow]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.flow === i));
+  $('steps').innerHTML = FLOWS[i].steps.map((x, n) => `<li><button type="button" data-step="${n}"><span class="n">${n + 1}</span><span>${x.t}</span></button><div class="detail"><p>${x.d}${x.why ? ' ' + x.why : ''}</p>${x.tech ? `<p class="tech">${x.tech}</p>` : ''}</div></li>`).join('');
+  render();
+}
+
+FLOWS.forEach((f, i) => $(f.problem ? 'problems' : 'flows').insertAdjacentHTML('beforeend', `<button type="button" data-flow="${i}">${f.name}</button>`));
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.flow) choose(+b.dataset.flow);
+  if (b.dataset.step) { stop(); go(+b.dataset.step); }
+});
+$('next').addEventListener('click', () => { stop(); go(atEnd() ? 0 : step + 1); showStep(); });
+$('back').addEventListener('click', () => { stop(); go(Math.max(0, step - 1)); showStep(); });
+$('play').addEventListener('click', () => {
+  if (timer) { stop(); render(); return; }
+  timer = setInterval(() => { if (atEnd()) { stop(); render(); } else { go(step + 1); showStep(); } }, 6000);
+  go(atEnd() ? 0 : step); showStep();
+});
+
+async function capture() {
+  if (!window.html2canvas) throw new Error('The export script did not load');
+  document.body.classList.add('exporting');
+  try {
+    const r = $('report-container').getBoundingClientRect(), pad = 32;
+    return await html2canvas(document.body, {
+      scale: 2, backgroundColor: '#020617', logging: false,
+      x: r.left + scrollX - pad, y: r.top + scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2,
+      ignoreElements: el => el.classList.contains('toolbar')
+    });
+  } finally { document.body.classList.remove('exporting'); }
+}
+async function copyAsImage() {
+  const blob = capture().then(c => new Promise(done => c.toBlob(done)));
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+}
+async function downloadPNG() {
+  const a = document.createElement('a');
+  a.href = (await capture()).toDataURL('image/png');
+  a.download = 'architecture-diagram.png';
+  a.click();
+}
+async function downloadPDF() {
+  if (!window.jspdf) throw new Error('The export script did not load');
+  const c = await capture(), size = [c.width / 2, c.height / 2];
+  const pdf = new jspdf.jsPDF({ orientation: size[0] > size[1] ? 'landscape' : 'portrait', unit: 'px', format: size, hotfixes: ['px_scaling'] });
+  pdf.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, ...size, undefined, 'FAST');
+  pdf.save('architecture-diagram.pdf');
+}
+$('toolbar-toggle').addEventListener('click', () => $('toolbar-toggle').setAttribute('aria-expanded', $('toolbar').classList.toggle('open')));
+Object.entries({ copy: copyAsImage, png: downloadPNG, pdf: downloadPDF }).forEach(([id, run]) => $(id).addEventListener('click', async () => {
+  const b = $(id), label = b.textContent;
+  b.disabled = true; b.textContent = 'Working…';
+  try { await run(); b.textContent = 'Done'; } catch (e) { console.error(e); b.textContent = 'Failed'; }
+  setTimeout(() => { b.textContent = label; b.disabled = false; }, 1500);
+}));
+
+draw();
+choose(0);
+</script>
+</body>
+</html>

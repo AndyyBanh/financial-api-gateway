@@ -21,6 +21,8 @@ import java.util.List;
 @Slf4j
 public class JwtAuthenticationFilter implements WebFilter {
 
+    public static final String USER_ID_HEADER = "X-User-Id";
+
     private final JwtService jwtService;
 
     public JwtAuthenticationFilter(JwtService jwtService) {
@@ -44,23 +46,26 @@ public class JwtAuthenticationFilter implements WebFilter {
 
         try {
             String jwt = authHeader.substring(7);
-            // One signature + expiry check per request
             Claims claims = this.jwtService.parseClaims(jwt);
             String email = claims.getSubject();
             String role = claims.get(JwtService.ROLE_CLAIM, String.class);
+            String userId = claims.get(JwtService.USER_ID_CLAIM, String.class);
 
-            if (email == null || role == null) {
+            if (email == null || role == null || userId == null) {
                 exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
                 return exchange.getResponse().setComplete();
             }
 
-            // The role is inside the signed token, so no database lookup is needed
             UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                     email,
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + role))
             );
-            return chain.filter(exchange)
+            // Replaces any X-User-Id the client sent, so services can trust it
+            ServerWebExchange exchangeWithUserId = exchange.mutate()
+                    .request(request -> request.header(USER_ID_HEADER, userId))
+                    .build();
+            return chain.filter(exchangeWithUserId)
                     .contextWrite(ReactiveSecurityContextHolder.withAuthentication(authenticationToken));
         } catch (Exception e) {
             log.warn("JWT rejected: {}", e.getClass().getSimpleName());
