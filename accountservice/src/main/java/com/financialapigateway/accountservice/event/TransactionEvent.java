@@ -20,6 +20,5 @@ public class TransactionEvent {
     private BigDecimal amount;
     private Status status;
     private LocalDateTime createdAt;
-    // Events sent before this field existed are all transfers
     private TransactionType type = TransactionType.TRANSFER;
 }

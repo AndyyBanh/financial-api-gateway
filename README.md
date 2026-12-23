@@ -163,6 +163,8 @@ This starts all four services, four PostgreSQL instances, Redis, Kafka, and Zook
 
 ### Verifying it's running
 
+You can use the curl commands below, but an API client like Postman is easier for trying more endpoints, since it can save your token and reuse it between requests.
+
 ```bash
 # Register a user
 curl -X POST http://localhost:8080/api/v1/auth/register \
