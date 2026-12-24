@@ -1,6 +1,6 @@
 # Financial API Gateway
 
-A microservices-based financial transaction platform demonstrating distributed systems patterns: API gateway routing, event-driven processing with Kafka, JWT authentication, distributed rate limiting, and rule-based fraud detection.
+A microservices-based financial transaction platform demonstrating distributed systems patterns: API gateway routing, event-driven processing with Kafka (fan-out), JWT authentication, distributed rate limiting, and rule-based fraud detection.
 
 Built as a portfolio project to demonstrate backend architecture and distributed systems design. 
 Took inspiration after completing J.P. Morgan simulation and decided to expand on it. This project mimics a person-to-person payment app (e.g Cash App), with deposits and withdrawals, compared to full traditional banking
@@ -118,7 +118,7 @@ POST /transactions → Transaction Service checks both accounts (Feign) → save
 Failed events are retried, then sent to a dead-letter topic (see Resilience).
 ```
 
-Each consumer group reads the same topic independently (Account Service and Fraud Service both receive every transaction event, but are responsible for different things)
+**Fan-out:** Each transaction event is published once, and the Account Service and Fraud Service each get their own copy. One moves the money while the other checks for fraud, so a slow or failing fraud check doesn't hold up the payment, and a new service can start listening without changing the Transaction Service.
 
 ## Resilience
 
